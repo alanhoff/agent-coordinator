@@ -58,6 +58,21 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(fallback["alternatives"][0]["viable"])
         self.assertIn("fallback because no candidate met required capacity", fallback["rationale"])
 
+    def test_candidate_ranking_uses_unrounded_score(self) -> None:
+        profile = {
+            "candidates": [
+                {"model": "a-model", "effort": None, "capacity": 3.5, "relative_cost": 1.0},
+                {"model": "z-model", "effort": None, "capacity": 3.5004, "relative_cost": 1.0},
+            ],
+            "budget": "balanced",
+        }
+        result = choose(task(), profile)
+        self.assertEqual(result["route"]["model"], "z-model")
+        self.assertEqual(
+            [item["score"] for item in result["alternatives"]],
+            [0.32, 0.32],
+        )
+
     def test_missing_runtime_catalog_inherits_parent_route(self) -> None:
         result = choose(task(stage="validation"))
         self.assertEqual(result["route"], {"role": "validator", "model": None, "effort": None})

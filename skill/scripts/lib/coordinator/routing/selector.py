@@ -124,32 +124,36 @@ def choose(task_value: Any, profile_value: Any = None) -> dict[str, Any]:
     if task["stage"] in ("documentation", "validation"):
         required -= 0.2
     cost_weight = {"value": 0.35, "balanced": 0.14, "quality": 0.04}[profile["budget"]]
-    alternatives = []
+    ranked = []
     for candidate in profile["candidates"]:
         margin = candidate["capacity"] - required
         score = margin - cost_weight * candidate["relative_cost"] - (
             abs(margin) * 0.08 if margin >= 0 else abs(margin) * 3.0
         )
-        alternatives.append(
-            {
-                **candidate,
-                "capacity": round(candidate["capacity"], 3),
-                "required_capacity": round(required, 3),
-                "margin": round(margin, 3),
-                "relative_cost": round(candidate["relative_cost"], 3),
-                "score": round(score, 3),
-                "viable": margin >= 0,
-            }
+        viable = margin >= 0
+        alternative = {
+            **candidate,
+            "capacity": round(candidate["capacity"], 3),
+            "required_capacity": round(required, 3),
+            "margin": round(margin, 3),
+            "relative_cost": round(candidate["relative_cost"], 3),
+            "score": round(score, 3),
+            "viable": viable,
+        }
+        ranked.append(
+            (
+                (
+                    -int(viable),
+                    -score,
+                    candidate["relative_cost"],
+                    candidate["model"],
+                    candidate["effort"] or "",
+                ),
+                alternative,
+            )
         )
-    alternatives.sort(
-        key=lambda item: (
-            -int(item["viable"]),
-            -item["score"],
-            item["relative_cost"],
-            item["model"],
-            item["effort"] or "",
-        )
-    )
+    ranked.sort(key=lambda entry: entry[0])
+    alternatives = [alternative for _, alternative in ranked]
     canonical = json.dumps(task, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     role = STAGES[task["stage"]]
     if alternatives:
