@@ -95,6 +95,36 @@ class ProofRunnerTests(unittest.TestCase):
             ), self.assertRaisesRegex(ProofExecutionError, "unable to start"):
                 run_proof_command("anything", repository=str(self.repository))
 
+    def test_overflow_stops_draining_after_first_excess_chunk(self) -> None:
+        reads = 0
+
+        class FakeStdout:
+            def read(self, _size: int) -> bytes:
+                nonlocal reads
+                reads += 1
+                return b"x" * 16 if reads <= 3 else b""
+
+            def close(self) -> None:
+                pass
+
+        class FakeProcess:
+            returncode = 0
+
+            def __init__(self) -> None:
+                self.stdout = FakeStdout()
+
+            def wait(self, timeout: int | None = None) -> int:
+                return 0
+
+        with (
+            mock.patch.object(proofs.subprocess, "Popen", return_value=FakeProcess()),
+            mock.patch.object(proofs, "_stop_process") as stop_mock,
+            self.assertRaisesRegex(ProofExecutionError, "exceeds 8 bytes"),
+        ):
+            run_proof_command("anything", repository=str(self.repository), output_limit=8)
+        self.assertEqual(reads, 1)
+        self.assertEqual(stop_mock.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

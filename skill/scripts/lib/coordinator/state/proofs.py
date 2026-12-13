@@ -81,6 +81,7 @@ def run_proof_command(
                 if len(output) > output_limit or len(chunk) > remaining:
                     overflow.set()
                     _stop_process(process)
+                    break
         except (OSError, ValueError) as exc:
             read_error.append(exc)
 
@@ -94,12 +95,14 @@ def run_proof_command(
         _stop_process(process)
         process.wait()
         reader.join(timeout=1)
-        process.stdout.close()
+        if not reader.is_alive():
+            process.stdout.close()
         raise ProofExecutionError(
             f"proof command exceeded the {timeout}-second timeout"
         ) from exc
     reader.join(timeout=1)
-    process.stdout.close()
+    if not reader.is_alive():
+        process.stdout.close()
     if reader.is_alive() or read_error:
         raise ProofExecutionError("unable to capture proof command output")
     if overflow.is_set():
